@@ -288,7 +288,6 @@ def pluggy_status() -> dict:
     def fetch(label: str, item_id: str) -> dict:
         it = client().get(f"/items/{item_id}")
         out = pick(it, ["status", "executionStatus", "lastUpdatedAt", "createdAt", "consentExpiresAt"])
-        out["item_id"] = item_id
         out["connector"] = (it.get("connector") or {}).get("name")
         warnings = []
         if it.get("status") in ("LOGIN_ERROR", "ERROR", "OUTDATED"):

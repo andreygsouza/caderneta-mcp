@@ -28,6 +28,7 @@ def test_status_flags_login_error(api):
     out = pluggy_mcp.pluggy_status()["items"]
     assert out["bb"]["status"] == "UPDATED" and out["bb"]["consent_days_left"] > 30
     assert "reautorize" in out["xp"]["warnings"][0]
+    assert "item_id" not in out["bb"] and ITEM not in str(out)
 
 
 def test_accounts_mask_number_and_hide_tax_id(api):

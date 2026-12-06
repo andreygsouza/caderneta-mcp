@@ -117,7 +117,11 @@ fictícios.
 - `GET /accounts`: contas (`BANK`) e cartões (`CREDIT`). Em conta, `bankData` traz limite de cheque
   especial e saldo investido automaticamente; em cartão, `creditData` traz bandeira, nível, vencimento
   e pagamento mínimo.
-- `GET /v2/transactions`: `results` e a chave `next`, que veio `null` em todas as consultas.
+- `GET /v2/transactions`: `results` e `next`. A página tem 500 linhas; quando há mais, `next` vem como
+  query string (`?accountId=…&dateFrom=…&dateTo=…&after=…`) e o servidor a segue sem duplicar linhas
+  (658 transações lidas em uma conta, `truncated` correto com `limit` 500 e 600). A API recusa
+  `pageSize` e `limit` nesse endpoint.
+- `pluggy_status` não devolve o itemId (só o apelido da conexão).
 - `GET /bills`: envelope `page`/`totalPages`/`results`, com `dueDate`, `totalAmount`,
   `minimumPaymentAmount`, `financeCharges` e `payments` (o servidor soma em `paidAmount`).
 - `GET /investments`: investimentos encerrados (`TOTAL_WITHDRAWAL`) vêm com saldo zero, então
@@ -132,9 +136,8 @@ tipos sem tratar o sinal.
 
 **Ainda incerto:**
 
-- **Paginação por cursor (`next`):** nenhuma consulta real gerou uma segunda página (a maior resposta
-  teve centenas de linhas e `next` veio `null`), e a API recusa `pageSize`/`limit` nesse endpoint.
-  Os três formatos de `next` que o código aceita só foram exercitados no simulador.
+- **Outros formatos de `next`:** só a query string foi vista na API real. As formas URL completa e
+  token solto, que o código também aceita, só foram exercitadas no simulador.
 - **Limite do cartão:** um dos cartões testados veio com `creditLimit` e `availableCreditLimit`
   `null` (o banco não compartilha), então o servidor não mostra limite para ele. `balanceCloseDate`
   vem `null` nos três cartões, e `billClosingDate` falta em algumas faturas.
