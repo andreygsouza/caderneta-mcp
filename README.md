@@ -57,6 +57,10 @@ uv run pluggy_mcp.py status
 Deve listar cada conexão com `status: UPDATED` e os dias que faltam para o consentimento vencer.
 Sem o `uv`: `pip install "mcp>=1.2" httpx` e `python3 pluggy_mcp.py status`.
 
+<img src="docs/img/terminal-status.png" alt="Saída do comando status com duas conexões em UPDATED e 364 dias de consentimento" width="720">
+
+*Imagens deste README usam dados fictícios, gerados contra uma API simulada. Nenhum dado real aparece.*
+
 ## 4. Usar com o Claude
 
 **Claude Code** (na sua máquina):
@@ -72,6 +76,11 @@ apps gráficos não herdam o `PATH` do shell):
 { "mcpServers": { "pluggy": { "command": "/caminho/completo/uv", "args": ["run", "/caminho/completo/pluggy_mcp.py", "serve"] } } }
 ```
 
+<img src="docs/img/claude-code-setup.png" alt="claude mcp add e claude mcp list mostrando pluggy conectado" width="720">
+
+Depois de registrar, **reinicie a sessão do Claude Code** (ou feche e abra o Claude Desktop por completo,
+saindo também da bandeja do sistema): o app só carrega os servidores MCP ao abrir.
+
 Este servidor roda na sua máquina (stdio). Ele funciona no Claude Code e no Claude Desktop, mas
 **não aparece no chat do claude.ai na web**. Para trazer os dados para uma conversa na web, gere
 CSVs e envie os arquivos:
@@ -81,6 +90,20 @@ uv run pluggy_mcp.py export --out ./pluggy_export --days 120
 ```
 
 Isso grava `accounts.csv`, `transactions.csv`, `bills.csv`, `investments.csv` e `loans.csv`.
+
+## Exemplos de uso
+
+Com o servidor registrado, pergunte em linguagem natural. O Claude escolhe a ferramenta e a conexão:
+
+- "Rode o `pluggy_status` e me diga se alguma conexão precisa de reautorização."
+- "Qual o valor da fatura do cartão que vence em 10/12 e quanto já foi pago?"
+- "Liste minhas transações dos últimos 30 dias na conta do `nubank` e some os gastos por categoria."
+- "Quanto tenho investido hoje por tipo (renda fixa, fundos, ações)?"
+
+<img src="docs/img/exemplo-conversa.png" alt="Conversa de exemplo: o Claude chama pluggy_bills e responde com total, valor pago e limite da fatura" width="720">
+
+Para o Claude somar gastos, lembre que o sinal de `amount` é invertido entre conta e cartão (veja
+"Estado do projeto").
 
 ## Ferramentas
 

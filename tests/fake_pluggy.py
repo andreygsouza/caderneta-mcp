@@ -1,5 +1,6 @@
 """API simulada da Pluggy, só para os testes (nenhuma chamada de rede real)."""
 import json
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -45,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == f"/items/{ITEM}":
             return self.send(200, {"id": ITEM, "status": "UPDATED", "executionStatus": "SUCCESS",
                                    "lastUpdatedAt": "2026-12-06T08:00:00Z",
-                                   "consentExpiresAt": "2099-01-01T00:00:00Z", "connector": {"name": "MeuPluggy"}})
+                                   "consentExpiresAt": (datetime.now(timezone.utc) + timedelta(days=364, hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "connector": {"name": "MeuPluggy"}})
         if p == f"/items/{BAD_ITEM}":
             return self.send(200, {"id": BAD_ITEM, "status": "LOGIN_ERROR", "connector": {"name": "MeuPluggy"}})
         if p == "/accounts":
