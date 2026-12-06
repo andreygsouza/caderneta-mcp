@@ -1,6 +1,6 @@
-# meupluggy-mcp
+# caderneta-mcp
 
-[![tests](https://github.com/andreygsouza/meupluggy-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/andreygsouza/meupluggy-mcp/actions/workflows/test.yml)
+[![tests](https://github.com/andreygsouza/caderneta-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/andreygsouza/caderneta-mcp/actions/workflows/test.yml)
 
 **English:** a read-only [MCP](https://modelcontextprotocol.io) server (single Python file) that lets
 Claude Code, Claude Desktop or any MCP client read your own Brazilian bank accounts, credit-card
