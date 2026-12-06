@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>caderneta-mcp: servidor MCP somente leitura para o MeuPluggy</title>
+<meta name="description" content="Servidor MCP somente leitura, em um único arquivo, que deixa o Claude ler suas contas, cartões, faturas e investimentos pelo MeuPluggy (Open Finance Brasil). Projeto não oficial.">
+<style>
+  :root {
+    --bg: #eef0f4; --fg: #1d2420; --muted: #5b6270; --line: #d3d8e0; --card: #ffffff;
+    --accent: #0f6b4f; --accent-fg: #ffffff; --code-bg: #1b1f1d; --code-fg: #e4e8e5; --warn: #7a4b00; --warn-bg: #fff4dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151a17; --fg: #e6e9e6; --muted: #9aa49e; --line: #2c3430; --card: #1c2220;
+            --accent: #5fc9a0; --accent-fg: #0c1511; --code-bg: #0e1210; --code-fg: #dfe5e1; --warn: #f0c36b; --warn-bg: #2b2412; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 72px; }
+  h1 { font-size: 2.3rem; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.4rem; margin: 48px 0 12px; line-height: 1.25; }
+  p { margin: 0 0 14px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .lead { font-size: 1.15rem; color: var(--muted); margin-bottom: 20px; }
+  .badge { display: inline-block; font-size: .8rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
+           color: var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 3px 12px; margin-bottom: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0 0; }
+  .btn { display: inline-block; padding: 10px 18px; border-radius: 8px; font-weight: 600; text-decoration: none;
+         background: var(--accent); color: var(--accent-fg); }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+  pre { background: var(--code-bg); color: var(--code-fg); border-radius: 10px; padding: 14px 16px; overflow-x: auto;
+        font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 0 0 16px;
+        white-space: pre-wrap; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+  :not(pre) > code { background: color-mix(in srgb, var(--fg) 9%, transparent); padding: 1px 6px; border-radius: 5px; }
+  figure { margin: 22px 0; }
+  figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+  figcaption { font-size: .88rem; color: var(--muted); margin-top: 8px; }
+  .table-wrap { overflow-x: auto; margin: 0 0 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { white-space: nowrap; }
+  ol, ul { padding-left: 22px; margin: 0 0 14px; }
+  li { margin-bottom: 6px; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p, details ul { margin-top: 10px; }
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+  @media (max-width: 520px) {
+    body { font-size: 16px; } h1 { font-size: 1.9rem; }
+    thead { display: none; }
+    table, tbody, tr, td { display: block; width: 100%; }
+    tr { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    tr:last-child { border-bottom: 0; }
+    td { padding: 0; border: 0; }
+    td:first-child { white-space: normal; margin-bottom: 4px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">Projeto não oficial</span>
+  <h1>caderneta-mcp</h1>
+  <p class="lead">Um servidor MCP <strong>somente leitura</strong>, em um único arquivo, que deixa o Claude ler suas contas, cartões, faturas e investimentos pelo MeuPluggy (Open Finance Brasil).</p>
+  <p>Você pergunta em linguagem natural, como "quanto ainda vai cair de parcelas nos próximos meses?", e o Claude consulta os seus próprios dados. Nenhuma ferramenta move dinheiro nem altera conexões. Sem ligação com a Pluggy.</p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/andreygsouza/caderneta-mcp">Ver no GitHub</a>
+    <a class="btn ghost" href="https://github.com/andreygsouza/caderneta-mcp/releases/tag/v0.1.0">Versão v0.1.0</a>
+  </div>
+
+  <h2>Como fica na prática</h2>
+  <figure>
+    <img src="img/exemplo-conversa.png" width="960" height="396" alt="Conversa de exemplo: o Claude chama caderneta_bills e responde com total, valor pago e limite da fatura">
+    <figcaption>Ilustração com dados fictícios: a resposta usa o resultado real da ferramenta numa API simulada.</figcaption>
+  </figure>
+
+  <h2>O que ele lê</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Ferramenta</th><th>O que faz</th></tr></thead>
+      <tbody>
+        <tr><td><code>caderneta_status</code></td><td>Estado de cada conexão e dias até o consentimento vencer</td></tr>
+        <tr><td><code>caderneta_accounts</code></td><td>Contas e cartões, com saldo, limite e cheque especial</td></tr>
+        <tr><td><code>caderneta_transactions</code></td><td>Transações de uma conta ou cartão</td></tr>
+        <tr><td><code>caderneta_bills</code></td><td>Faturas de cartão, com o valor já pago</td></tr>
+        <tr><td><code>caderneta_investments</code></td><td>Investimentos com saldo total</td></tr>
+        <tr><td><code>caderneta_loans</code></td><td>Empréstimos e financiamentos, quando o banco compartilha</td></tr>
+        <tr><td><code>caderneta_spending</code></td><td>Gastos e entradas por categoria ou mês, com o sinal de conta e cartão corrigido e sem contar duas vezes o pagamento da fatura</td></tr>
+        <tr><td><code>caderneta_search</code></td><td>Busca em todas as contas e cartões de uma vez</td></tr>
+        <tr><td><code>caderneta_installments</code></td><td>Parcelas futuras do cartão (estimativa)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>As respostas avisam quando os dados estão velhos: o MeuPluggy só atualiza a cada 24 horas.</p>
+
+  <h2>Como começar</h2>
+  <ol>
+    <li>Conecte seus bancos em <a href="https://meu.pluggy.ai">meu.pluggy.ai</a> e crie uma aplicação no Dashboard da Pluggy para obter o Client ID, o Client Secret e o itemId de cada banco.</li>
+    <li>Guarde as credenciais no arquivo <code>~/.config/pluggy-mcp/.env</code>, <strong>fora do chat</strong>, com permissão <code>600</code>.</li>
+    <li>Confira com <code>uv run pluggy_mcp.py status</code>.</li>
+    <li>Registre no Claude Code ou no Claude Desktop e reinicie.</li>
+  </ol>
+  <figure>
+    <img src="img/terminal-status.png" width="960" height="621" alt="Saída do comando status com duas conexões em UPDATED e 364 dias de consentimento">
+    <figcaption>Saída do <code>status</code> com dados fictícios.</figcaption>
+  </figure>
+  <pre>claude mcp add caderneta --scope user -- uv run /caminho/completo/pluggy_mcp.py serve</pre>
+  <p>Precisa de Python 3.10+ e do <a href="https://docs.astral.sh/uv/">uv</a>. O passo a passo completo, com o Claude Desktop, está no <a href="https://github.com/andreygsouza/caderneta-mcp#readme">README</a>.</p>
+
+  <h2>Segurança</h2>
+  <ul>
+    <li>Só <code>GET</code> na API da Pluggy, mais o <code>POST /auth</code> que troca suas credenciais por uma chave de 2 horas.</li>
+    <li>O CPF não é retornado, o número da conta vem mascarado e nenhuma ferramenta devolve itemId.</li>
+    <li>O servidor roda na sua máquina (stdio). Seus dados não passam por nenhum servidor meu.</li>
+    <li>Revogue o acesso quando quiser em <a href="https://meu.pluggy.ai">meu.pluggy.ai</a>.</li>
+  </ul>
+
+  <h2>O que ainda é incerto</h2>
+  <details>
+    <summary>Limites conhecidos desta versão</summary>
+    <ul>
+      <li>Só foram vistos BB, Nubank e XP. Outros bancos podem trazer campos diferentes ou vazios.</li>
+      <li>Um dos bancos testados não compartilha o limite do cartão.</li>
+      <li>Se um cartão não estiver conectado, o pagamento dele sai dos gastos e o gasto desse cartão não aparece.</li>
+      <li>As parcelas futuras supõem valores iguais e mensais, e o mês de cada uma é estimado.</li>
+      <li>O servidor sobe no Claude Desktop em teste de linha de comando, mas a abertura dentro do app ainda não foi conferida.</li>
+    </ul>
+  </details>
+  <p>Issues e pull requests com exemplos, <strong>sem dados pessoais</strong>, são bem-vindos. Nunca publique Client Secret, itemIds, extratos ou prints com dados bancários.</p>
+
+  <footer>
+    Projeto independente, sem afiliação nem aval da Pluggy ou da Anthropic. Licença MIT.
+    <a href="https://github.com/andreygsouza/caderneta-mcp">Código-fonte</a>.
+  </footer>
+</main>
+</body>
+</html>
