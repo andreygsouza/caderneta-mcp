@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/andreygsouza/caderneta-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/andreygsouza/caderneta-mcp/actions/workflows/test.yml)
 
+**Página do projeto:** https://andreygsouza.github.io/caderneta-mcp/
+
 **English:** a read-only [MCP](https://modelcontextprotocol.io) server (single Python file) that lets
 Claude Code, Claude Desktop or any MCP client read your own Brazilian bank accounts, credit-card
 bills and investments through [MeuPluggy](https://meu.pluggy.ai) (Open Finance Brasil). Personal use,
