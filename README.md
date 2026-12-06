@@ -66,17 +66,17 @@ Sem o `uv`: `pip install "mcp>=1.2" httpx` e `python3 pluggy_mcp.py status`.
 **Claude Code** (na sua máquina):
 
 ```bash
-claude mcp add pluggy --scope user -- uv run /caminho/completo/pluggy_mcp.py serve
+claude mcp add caderneta --scope user -- uv run /caminho/completo/pluggy_mcp.py serve
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`; use o caminho absoluto do `uv`, de `which uv`, porque
 apps gráficos não herdam o `PATH` do shell):
 
 ```json
-{ "mcpServers": { "pluggy": { "command": "/caminho/completo/uv", "args": ["run", "/caminho/completo/pluggy_mcp.py", "serve"] } } }
+{ "mcpServers": { "caderneta": { "command": "/caminho/completo/uv", "args": ["run", "/caminho/completo/pluggy_mcp.py", "serve"] } } }
 ```
 
-<img src="docs/img/claude-code-setup.png" alt="claude mcp add e claude mcp list mostrando pluggy conectado" width="720">
+<img src="docs/img/claude-code-setup.png" alt="claude mcp add e claude mcp list mostrando caderneta conectado" width="720">
 
 Depois de registrar, **reinicie a sessão do Claude Code** (ou feche e abra o Claude Desktop por completo,
 saindo também da bandeja do sistema): o app só carrega os servidores MCP ao abrir.
@@ -95,12 +95,15 @@ Isso grava `accounts.csv`, `transactions.csv`, `bills.csv`, `investments.csv` e 
 
 Com o servidor registrado, pergunte em linguagem natural. O Claude escolhe a ferramenta e a conexão:
 
-- "Rode o `pluggy_status` e me diga se alguma conexão precisa de reautorização."
+- "Rode o `caderneta_status` e me diga se alguma conexão precisa de reautorização."
 - "Qual o valor da fatura do cartão que vence em 10/12 e quanto já foi pago?"
 - "Liste minhas transações dos últimos 30 dias na conta do `nubank` e some os gastos por categoria."
 - "Quanto tenho investido hoje por tipo (renda fixa, fundos, ações)?"
+- "Quanto gastei por categoria nos últimos 30 dias?" (`caderneta_spending`)
+- "Quanto gastei no iFood desde setembro?" (`caderneta_search`)
+- "Quanto ainda vai cair de parcelas do cartão nos próximos meses?" (`caderneta_installments`)
 
-<img src="docs/img/exemplo-conversa.png" alt="Conversa de exemplo: o Claude chama pluggy_bills e responde com total, valor pago e limite da fatura" width="720">
+<img src="docs/img/exemplo-conversa.png" alt="Conversa de exemplo: o Claude chama caderneta_bills e responde com total, valor pago e limite da fatura" width="720">
 
 Para o Claude somar gastos, lembre que o sinal de `amount` é invertido entre conta e cartão (veja
 "Estado do projeto").
@@ -109,12 +112,22 @@ Para o Claude somar gastos, lembre que o sinal de `amount` é invertido entre co
 
 | Ferramenta | O que faz |
 |---|---|
-| `pluggy_status` | Estado de cada conexão, última atualização e dias até o consentimento vencer |
-| `pluggy_accounts` | Contas e cartões com saldo e limite (`item`, `type` = BANK ou CREDIT) |
-| `pluggy_transactions` | Transações de uma conta ou cartão (`account_id`, `date_from`, `date_to`, `limit`) Atenção ao sinal de `amount`: veja Estado do projeto |
-| `pluggy_bills` | Faturas de cartão, mais recentes primeiro (`item`, `account_id`, `limit`) |
-| `pluggy_investments` | Investimentos com saldo total (`item`, `type`) |
-| `pluggy_loans` | Empréstimos e financiamentos, quando o banco compartilha |
+| `caderneta_status` | Estado de cada conexão, última atualização e dias até o consentimento vencer |
+| `caderneta_accounts` | Contas e cartões com saldo e limite (`item`, `type` = BANK ou CREDIT) |
+| `caderneta_transactions` | Transações de uma conta ou cartão (`account_id`, `date_from`, `date_to`, `limit`, `fields`). O sinal de `amount` é invertido entre conta e cartão |
+| `caderneta_bills` | Faturas de cartão, mais recentes primeiro (`item`, `account_id`, `limit`), com `paidAmount` |
+| `caderneta_investments` | Investimentos com saldo total (`item`, `type`, `fields`) |
+| `caderneta_loans` | Empréstimos e financiamentos, quando o banco compartilha |
+| `caderneta_spending` | Gastos e entradas somados por categoria ou mês (`group_by`), com o sinal corrigido e sem contar duas vezes o pagamento de fatura nem movimentos entre contas próprias |
+| `caderneta_search` | Busca em todas as contas e cartões de uma vez (`text`, `category`, `min_amount`, `max_amount`, datas), com `direction` (out/in) e totais |
+| `caderneta_installments` | Compras parceladas no cartão e quanto ainda vai cair nos próximos meses (estimativa) |
+
+**Frescor dos dados:** as respostas de contas, faturas, investimentos, empréstimos e das três análises
+trazem `as_of` (última atualização de cada conexão) e `warnings` quando o dado tem mais de 36 h ou a
+conexão não está `UPDATED`. O MeuPluggy só atualiza a cada 24 h.
+
+**Respostas menores:** `accounts`, `transactions`, `investments`, `loans` e `search` aceitam `fields`
+(nomes separados por vírgula, por exemplo `date,description,amount`).
 
 ## Segurança
 
@@ -154,6 +167,12 @@ fictícios.
 - `GET /loans`: os bancos testados devolveram empréstimos. O bloco `installments` é um objeto (não uma
   lista) e o saldo devedor fica em `payments.contractOutstandingBalance`; os campos `slim_loan` foram
   corrigidos para isso.
+- Mensagens de erro e o log do servidor não carregam itemIds (os ids viram `<id>`).
+- `caderneta_spending`, `caderneta_search` e `caderneta_installments`: rodaram nas três conexões. Nos
+  gastos, a soma dos grupos bate com o total e nenhuma categoria interna ("Credit card payment",
+  "Automatic investment", "Same person transfer", "Transfer - Internal") entra nos gastos. Nas
+  parcelas, todas as sequências de parcelas vistas eram consecutivas e o intervalo entre parcelas
+  foi de 23 a 51 dias (mediana 31).
 
 **Sinal do `amount`:** em conta, saída é negativa e entrada positiva; em cartão é o contrário
 (compra positiva com `type` DEBIT, pagamento ou estorno negativo com `type` CREDIT). Não some os dois
@@ -161,6 +180,13 @@ tipos sem tratar o sinal.
 
 **Ainda incerto:**
 
+- **Pagamento de fatura nos gastos:** o servidor descarta a categoria "Credit card payment" (conta e
+  cartão). Se um cartão não estiver conectado, o pagamento dele some e o gasto desse cartão não aparece.
+  No teste real, o total pago na conta e o recebido no cartão não batem, por cobertura parcial.
+- **Parcelas futuras:** `caderneta_installments` supõe parcelas iguais e mensais e só olha compras com
+  parcela lançada nos últimos 50 dias. O mês de cada parcela é estimado, e compras antecipadas ou
+  canceladas podem aparecer até a janela vencer.
+- **Categorias:** vêm do banco e variam. Os totais por categoria valem tanto quanto elas.
 - **Outros formatos de `next`:** só a query string foi vista na API real. As formas URL completa e
   token solto, que o código também aceita, só foram exercitadas no simulador.
 - **Limite do cartão:** um dos cartões testados veio com `creditLimit` e `availableCreditLimit`

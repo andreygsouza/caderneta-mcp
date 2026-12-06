@@ -35,6 +35,7 @@ import httpx
 DEFAULT_BASE = "https://api.pluggy.ai"
 KEY_TTL = 110 * 60  # a chave da Pluggy vale 2 h; renovamos antes
 UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
+ANY_UUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -127,7 +128,7 @@ class Pluggy:
                 continue
             break
         if r.status_code >= 400:
-            raise PluggyError(f"GET {path} falhou ({r.status_code}): {r.text[:300]}")
+            raise PluggyError(ANY_UUID.sub("<id>", f"GET {path} falhou ({r.status_code}): {r.text[:300]}"))
         return r.json()
 
     def pages(self, path: str, params: dict, max_rows: int = 5000) -> list:
@@ -279,11 +280,46 @@ def per_item(item: Optional[str], fetch) -> dict:
     return out
 
 
+def only(rows: list, fields: Optional[str]) -> list:
+    """fields = nomes de campos separados por vírgula (ex.: date,description,amount); vazio = tudo."""
+    keep = {f.strip() for f in (fields or "").split(",") if f.strip()}
+    return [{k: v for k, v in r.items() if k in keep} for r in rows] if keep else rows
+
+
+STALE_HOURS = 36  # o MeuPluggy atualiza a cada 24 h; passou muito disso, algo travou
+
+
+def stamp(out: dict, item: Optional[str]) -> dict:
+    """Anota a última atualização de cada conexão e avisa se o dado está velho ou com problema."""
+    as_of, warnings = {}, []
+    for label, iid in resolve_items(item):
+        try:
+            it = client().get(f"/items/{iid}")
+        except (PluggyError, httpx.HTTPError):
+            warnings.append(f"{label}: não consegui checar a data da última atualização")
+            continue
+        if it.get("lastUpdatedAt"):
+            as_of[label] = it["lastUpdatedAt"]
+            try:
+                last = datetime.fromisoformat(str(it["lastUpdatedAt"]).replace("Z", "+00:00"))
+                hours = int((datetime.now(timezone.utc) - last).total_seconds() // 3600)
+                if hours > STALE_HOURS:
+                    warnings.append(f"{label}: dados de {hours} h atrás (o MeuPluggy atualiza a cada 24 h)")
+            except ValueError:
+                pass
+        if it.get("status") != "UPDATED":
+            warnings.append(f"{label}: status {it.get('status')}; os dados podem estar desatualizados")
+    out["as_of"] = as_of
+    if warnings:
+        out["warnings"] = warnings
+    return out
+
+
 # --------------------------------------------------------------------------
 # Ferramentas MCP (todas somente leitura)
 # --------------------------------------------------------------------------
 @safe_tool
-def pluggy_status() -> dict:
+def caderneta_status() -> dict:
     """Estado de cada conexão do MeuPluggy: status, última atualização e validade do consentimento.
     Rode antes de ler dados: se o consentimento venceu, as leituras voltam vazias."""
     def fetch(label: str, item_id: str) -> dict:
@@ -309,33 +345,36 @@ def pluggy_status() -> dict:
 
 
 @safe_tool
-def pluggy_accounts(item: Optional[str] = None, type: Optional[str] = None) -> dict:
+def caderneta_accounts(item: Optional[str] = None, type: Optional[str] = None, fields: Optional[str] = None) -> dict:
     """Contas e cartões, com saldo e limite. item = apelido da conexão (ex.: bb) ou vazio para todas.
-    type = BANK (conta/investimento) ou CREDIT (cartão de crédito)."""
+    type = BANK (conta/investimento) ou CREDIT (cartão de crédito).
+    fields = campos separados por vírgula para a resposta ficar menor (ex.: name,balance)."""
     if type and type.upper() not in ("BANK", "CREDIT"):
         raise PluggyError("type deve ser BANK ou CREDIT")
-    return per_item(item, lambda _l, iid: [slim_account(a) for a in client().pages(
-        "/accounts", {"itemId": iid, "type": type.upper() if type else None})])
+    return stamp(per_item(item, lambda _l, iid: only([slim_account(a) for a in client().pages(
+        "/accounts", {"itemId": iid, "type": type.upper() if type else None})], fields)), item)
 
 
 @safe_tool
-def pluggy_transactions(account_id: str, date_from: Optional[str] = None, date_to: Optional[str] = None,
-                        limit: int = 200) -> dict:
-    """Transações de UMA conta ou cartão (account_id vem de pluggy_accounts).
+def caderneta_transactions(account_id: str, date_from: Optional[str] = None, date_to: Optional[str] = None,
+                        limit: int = 200, fields: Optional[str] = None) -> dict:
+    """Transações de UMA conta ou cartão (account_id vem de caderneta_accounts).
     Datas AAAA-MM-DD; padrão: últimos 30 dias. limit: 1 a 2000 (padrão 200).
     Atenção ao sinal de amount: em conta (BANK) saída é negativa e entrada positiva; em cartão (CREDIT)
-    compra é positiva (type DEBIT) e pagamento/estorno é negativo (type CREDIT). Não some os dois tipos."""
+    compra é positiva (type DEBIT) e pagamento/estorno é negativo (type CREDIT). Não some os dois tipos:
+    para totais use caderneta_spending, que já corrige o sinal. fields = campos separados por vírgula
+    (ex.: date,description,amount)."""
     if not UUID_RE.match(account_id):
-        raise PluggyError("account_id inválido (use o id retornado por pluggy_accounts)")
+        raise PluggyError("account_id inválido (use o id retornado por caderneta_accounts)")
     d_to = check_day(date_to, "date_to") if date_to else date.today().isoformat()
     d_from = check_day(date_from, "date_from") if date_from else (date.today() - timedelta(days=30)).isoformat()
     rows, truncated = client().transactions(account_id, d_from, d_to, max(1, min(int(limit), 2000)))
     return {"from": d_from, "to": d_to, "count": len(rows), "truncated": truncated,
-            "transactions": [slim_transaction(t) for t in rows]}
+            "transactions": only([slim_transaction(t) for t in rows], fields)}
 
 
 @safe_tool
-def pluggy_bills(item: Optional[str] = None, account_id: Optional[str] = None, limit: int = 6) -> dict:
+def caderneta_bills(item: Optional[str] = None, account_id: Optional[str] = None, limit: int = 6) -> dict:
     """Faturas de cartão de crédito (mais recentes primeiro). Sem account_id, usa todos os cartões
     da(s) conexão(ões). limit = quantas faturas por cartão (padrão 6)."""
     n = max(1, min(int(limit), 36))
@@ -353,27 +392,207 @@ def pluggy_bills(item: Optional[str] = None, account_id: Optional[str] = None, l
     def fetch(_label: str, iid: str) -> list:
         cards = client().pages("/accounts", {"itemId": iid, "type": "CREDIT"})
         return [{"account": slim_account(c), "bills": bills_of(c["id"])} for c in cards]
-    return per_item(item, fetch)
+    return stamp(per_item(item, fetch), item)
 
 
 @safe_tool
-def pluggy_investments(item: Optional[str] = None, type: Optional[str] = None) -> dict:
+def caderneta_investments(item: Optional[str] = None, type: Optional[str] = None, fields: Optional[str] = None) -> dict:
     """Investimentos (renda fixa, fundos, ações, ETFs). type opcional:
-    COE, EQUITY, ETF, FIXED_INCOME, MUTUAL_FUND, SECURITY, OTHER."""
+    COE, EQUITY, ETF, FIXED_INCOME, MUTUAL_FUND, SECURITY, OTHER. fields = campos separados por vírgula."""
     def fetch(_label: str, iid: str) -> dict:
         rows = client().pages("/investments", {"itemId": iid, "type": type.upper() if type else None})
         total = sum(float(r.get("balance") or 0) for r in rows)
-        return {"total_balance": round(total, 2), "count": len(rows), "investments": [slim_investment(r) for r in rows]}
-    return per_item(item, fetch)
+        return {"total_balance": round(total, 2), "count": len(rows), "investments": only([slim_investment(r) for r in rows], fields)}
+    return stamp(per_item(item, fetch), item)
 
 
 @safe_tool
-def pluggy_loans(item: Optional[str] = None) -> dict:
-    """Empréstimos e financiamentos compartilhados pelo banco (nem todos os bancos compartilham)."""
-    return per_item(item, lambda _l, iid: [slim_loan(x) for x in client().pages("/loans", {"itemId": iid})])
+def caderneta_loans(item: Optional[str] = None, fields: Optional[str] = None) -> dict:
+    """Empréstimos e financiamentos compartilhados pelo banco (nem todos os bancos compartilham).
+    fields = campos separados por vírgula."""
+    return stamp(per_item(item, lambda _l, iid: only([slim_loan(x) for x in client().pages(
+        "/loans", {"itemId": iid})], fields)), item)
 
 
-TOOLS = [pluggy_status, pluggy_accounts, pluggy_transactions, pluggy_bills, pluggy_investments, pluggy_loans]
+# --------------------------------------------------------------------------
+# Análises somadas no servidor (o Claude não precisa somar centenas de linhas de cabeça)
+# --------------------------------------------------------------------------
+# pagamento de fatura e movimentos entre contas próprias: não são gasto nem renda
+INTERNAL = ("credit card payment", "automatic investment", "same person transfer", "transfer - internal")
+
+
+def spend_of(account_type: str, t: dict) -> float:
+    """Positivo = dinheiro que saiu. Conta (BANK): saída vem negativa. Cartão (CREDIT): compra vem positiva."""
+    amount = float(t.get("amount") or 0)
+    return -amount if account_type == "BANK" else amount
+
+
+def window(date_from: Optional[str], date_to: Optional[str], days: int) -> tuple:
+    d_to = check_day(date_to, "date_to") if date_to else date.today().isoformat()
+    d_from = check_day(date_from, "date_from") if date_from else (date.today() - timedelta(days=days)).isoformat()
+    return d_from, d_to
+
+
+def gather(item: Optional[str], d_from: str, d_to: str) -> tuple:
+    """Transações de todas as contas das conexões escolhidas: ([(rótulo, conta, transação)], erros, truncou)."""
+    truncated: list = []
+
+    def fetch(label: str, iid: str) -> list:
+        rows = []
+        for a in client().pages("/accounts", {"itemId": iid}):
+            txs, cut = client().transactions(a["id"], d_from, d_to, 20000)
+            if cut:
+                truncated.append(label)
+            rows += [(label, a, t) for t in txs]
+        return rows
+    res = per_item(item, fetch)
+    return [r for rows in res["items"].values() for r in rows], res.get("errors", {}), bool(truncated)
+
+
+def ranked(totals: dict, counts: dict, by_key: bool) -> list:
+    rows = [{"key": k, "total": round(v, 2), "count": counts.get(k, 0)} for k, v in totals.items()]
+    return sorted(rows, key=(lambda r: r["key"]) if by_key else (lambda r: -r["total"]))
+
+
+@safe_tool
+def caderneta_spending(item: Optional[str] = None, date_from: Optional[str] = None, date_to: Optional[str] = None,
+                    group_by: str = "category") -> dict:
+    """Gastos e entradas somados no servidor, com o sinal já corrigido entre conta e cartão.
+    group_by = category ou month. Padrão: últimos 30 dias, todas as conexões.
+    Não conta duas vezes o pagamento da fatura nem movimentos entre contas próprias (investimento
+    automático, transferência para você mesmo): eles saem de spending/income e aparecem em
+    excluded_internal. Estornos no cartão abatem o gasto. Valores em BRL. Limite: se um cartão não
+    estiver conectado, o pagamento dele sai da conta, é descartado e o gasto do cartão não aparece."""
+    if group_by not in ("category", "month"):
+        raise PluggyError("group_by deve ser category ou month")
+    d_from, d_to = window(date_from, date_to, 30)
+    rows, errors, truncated = gather(item, d_from, d_to)
+    spending: dict = {}
+    income: dict = {}
+    counts: dict = {}
+    excluded: dict = {}
+    pending = 0
+    for _label, a, t in rows:
+        s = spend_of(a["type"], t)
+        pending += t.get("status") == "PENDING"
+        if str(t.get("category") or "").casefold().startswith(INTERNAL):
+            e = excluded.setdefault(str(t["category"]), {"saiu": 0.0, "entrou": 0.0, "count": 0})
+            e["saiu" if s > 0 else "entrou"] += abs(s)
+            e["count"] += 1
+            continue
+        key = (t.get("category") or "Sem categoria") if group_by == "category" else str(t.get("date", ""))[:7]
+        if s < 0 and a["type"] == "BANK":
+            income[key] = income.get(key, 0.0) - s
+        else:  # saída em conta, compra em cartão, ou estorno de cartão (negativo, abate o gasto)
+            spending[key] = spending.get(key, 0.0) + s
+            counts[key] = counts.get(key, 0) + 1
+    out: dict = {"from": d_from, "to": d_to, "group_by": group_by, "currency": "BRL",
+                 "spending_total": round(sum(spending.values()), 2), "income_total": round(sum(income.values()), 2),
+                 "groups": ranked(spending, counts, group_by == "month"),
+                 "income": ranked(income, {}, group_by == "month"),
+                 "excluded_internal": {k: {m: round(v, 2) if m != "count" else v for m, v in e.items()}
+                                       for k, e in excluded.items()},
+                 "pending_transactions": pending}
+    if truncated:
+        out["truncated"] = True
+    if errors:
+        out["errors"] = errors
+    return stamp(out, item)
+
+
+@safe_tool
+def caderneta_search(text: Optional[str] = None, category: Optional[str] = None, min_amount: Optional[float] = None,
+                  max_amount: Optional[float] = None, date_from: Optional[str] = None, date_to: Optional[str] = None,
+                  item: Optional[str] = None, limit: int = 100, fields: Optional[str] = None) -> dict:
+    """Busca transações em TODAS as contas e cartões de uma vez. text = trecho da descrição; category =
+    trecho da categoria; min_amount/max_amount comparam o valor absoluto. Padrão: últimos 90 dias.
+    Cada linha traz item, account e direction (out = saiu dinheiro, in = entrou), já com o sinal
+    corrigido. total_out e total_in somam TODAS as linhas encontradas (não só as devolvidas).
+    limit: 1 a 500 (padrão 100), mais recentes primeiro. fields = campos separados por vírgula."""
+    d_from, d_to = window(date_from, date_to, 90)
+    needle = (text or "").casefold()
+    cat = (category or "").casefold()
+    lo = float(min_amount) if min_amount is not None else None
+    hi = float(max_amount) if max_amount is not None else None
+    found, total_out, total_in = [], 0.0, 0.0
+    rows, errors, truncated = gather(item, d_from, d_to)
+    for label, a, t in rows:
+        value = abs(float(t.get("amount") or 0))
+        if (needle and needle not in str(t.get("description") or "").casefold()) or \
+           (cat and cat not in str(t.get("category") or "").casefold()) or \
+           (lo is not None and value < lo) or (hi is not None and value > hi):
+            continue
+        s = spend_of(a["type"], t)
+        total_out += max(s, 0.0)
+        total_in += max(-s, 0.0)
+        found.append({"item": label, "account": a.get("name"), "direction": "out" if s > 0 else "in",
+                      **slim_transaction(t)})
+    found.sort(key=lambda r: r["date"], reverse=True)
+    n = max(1, min(int(limit), 500))
+    out: dict = {"from": d_from, "to": d_to, "matches": len(found), "total_out": round(total_out, 2),
+                 "total_in": round(total_in, 2), "transactions": only(found[:n], fields)}
+    if len(found) > n:
+        out["truncated"] = True
+    if truncated:
+        out["source_truncated"] = True
+    if errors:
+        out["errors"] = errors
+    return stamp(out, item)
+
+
+def add_months(day: date, k: int) -> str:
+    y, m = divmod(day.year * 12 + day.month - 1 + k, 12)
+    return f"{y:04d}-{m + 1:02d}"
+
+
+@safe_tool
+def caderneta_installments(item: Optional[str] = None, months: int = 12) -> dict:
+    """Compras parceladas no cartão e quanto ainda vai cair nos próximos meses (month = AAAA-MM).
+    Para cada compra usa a última parcela lançada e supõe parcelas iguais e mensais; o mês de cada
+    parcela futura é uma estimativa (mês da última parcela lançada + 1, +2, ...), e parcela que já
+    devia ter caído e não apareceu entra no mês atual. Só considera compras com parcela lançada nos
+    últimos 50 dias: se a próxima não apareceu até lá, a compra provavelmente terminou ou foi antecipada.
+    months: 1 a 36."""
+    n = max(1, min(int(months), 36))
+    # ponytail: 50 dias = maior intervalo entre parcelas visto na API real (51); se atrasar mais, vira outra janela
+    d_from, d_to = window(None, None, 50)
+    this_month = date.today().strftime("%Y-%m")
+    rows, errors, truncated = gather(item, d_from, d_to)
+    last: dict = {}
+    for label, a, t in rows:
+        meta = t.get("creditCardMetadata") or {}
+        if a["type"] != "CREDIT" or not (meta.get("installmentNumber") and meta.get("totalInstallments")):
+            continue
+        key = (a["id"], t.get("description"), meta["totalInstallments"], meta.get("purchaseDate"), abs(float(t["amount"])))
+        if key not in last or meta["installmentNumber"] > last[key][0]:
+            last[key] = (meta["installmentNumber"], str(t["date"])[:10], label, a.get("name"))
+    by_month: dict = {}
+    purchases = []
+    for (_aid, desc, total, purchase, amount), (number, day, label, card) in last.items():
+        remaining = total - number
+        if remaining <= 0:
+            continue
+        d = date.fromisoformat(day)
+        for k in range(1, min(remaining, n) + 1):
+            m = max(add_months(d, k), this_month)
+            by_month[m] = by_month.get(m, 0.0) + amount
+        purchases.append({"item": label, "card": card, "description": desc, "installment": f"{number}/{total}",
+                          "amount": amount, "remaining": remaining, "remaining_total": round(amount * remaining, 2),
+                          "last_posted": day, "last_month": max(add_months(d, remaining), this_month)})
+    purchases.sort(key=lambda r: -r["remaining_total"])
+    out: dict = {"currency": "BRL", "total_remaining": round(sum(p["remaining_total"] for p in purchases), 2),
+                 "purchases_count": len(purchases),
+                 "by_month": [{"month": m, "total": round(v, 2)} for m, v in sorted(by_month.items())],
+                 "purchases": purchases[:100]}
+    if truncated:
+        out["truncated"] = True
+    if errors:
+        out["errors"] = errors
+    return stamp(out, item)
+
+
+TOOLS = [caderneta_status, caderneta_accounts, caderneta_transactions, caderneta_bills, caderneta_investments, caderneta_loans,
+         caderneta_spending, caderneta_search, caderneta_installments]
 
 
 def serve() -> None:
@@ -382,7 +601,7 @@ def serve() -> None:
     except ImportError:  # mcp 2.x renomeou a classe
         from mcp.server.mcpserver import MCPServer as Server
 
-    server = Server("pluggy")
+    server = Server("caderneta")
     # o mcp liga o log INFO do httpx, que escreveria as URLs (com itemId e accountId) em stderr/logs do cliente
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
@@ -454,7 +673,7 @@ def main(argv: Optional[list] = None) -> None:
     args = parser.parse_args(argv)
     try:
         if args.cmd == "status":
-            print(json.dumps(pluggy_status(), ensure_ascii=False, indent=2))
+            print(json.dumps(caderneta_status(), ensure_ascii=False, indent=2))
         elif args.cmd == "export":
             export(args.out, args.days)
         else:
