@@ -131,6 +131,18 @@ conexão não está `UPDATED`. O MeuPluggy só atualiza a cada 24 h.
 **Respostas menores:** `accounts`, `transactions`, `investments`, `loans` e `search` aceitam `fields`
 (nomes separados por vírgula, por exemplo `date,description,amount`).
 
+## Problemas comuns
+
+- **As ferramentas não aparecem:** o app só carrega servidores MCP ao abrir. Reinicie a sessão do Claude
+  Code, ou feche o Claude Desktop por completo (inclusive na bandeja) e use o caminho absoluto do `uv`.
+- **Falha na autenticação (401):** Client ID ou Client Secret errados; gere outro Secret no Dashboard.
+- **itemId inválido em PLUGGY_ITEMS:** use `apelido=UUID`, separados por vírgula.
+- **Status LOGIN_ERROR, ERROR ou OUTDATED:** reautorize o banco no MeuPluggy e atualize o itemId se mudou.
+- **Dados velhos:** o MeuPluggy atualiza a cada 24 h; veja `as_of` e `warnings` na resposta.
+
+A lista completa e as perguntas frequentes estão na [página do projeto](https://andreygsouza.github.io/caderneta-mcp/).
+Veja também o [histórico de mudanças](CHANGELOG.md) e a [política de segurança](SECURITY.md).
+
 ## Segurança
 
 - Só `GET` na API da Pluggy, mais o `POST /auth` que troca suas credenciais por uma chave de 2 h.

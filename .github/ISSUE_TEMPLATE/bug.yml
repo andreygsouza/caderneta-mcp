@@ -1,0 +1,43 @@
+name: Problema ou campo vazio
+description: Algo não funciona, ou um campo veio vazio ou com outro nome.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Não cole dados reais.** Troque valores, nomes, ids e números por exemplos fictícios.
+        Em campos vazios, basta o **nome do campo** e o **tipo** (texto, número, data).
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu e o que você esperava
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Ferramenta ou comando (por exemplo caderneta_bills, status, export)
+  - type: input
+    id: bank
+    attributes:
+      label: Banco ou instituição (só o nome)
+  - type: dropdown
+    id: client
+    attributes:
+      label: Onde você usa
+      options: [Claude Code, Claude Desktop, Linha de comando (status/export), Outro]
+  - type: input
+    id: version
+    attributes:
+      label: Versão (tag ou commit)
+  - type: textarea
+    id: output
+    attributes:
+      label: Mensagem de erro ou estrutura da resposta (sem valores reais)
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacidade
+      options:
+        - label: Revisei o texto e removi Client Secret, itemIds, extratos e qualquer dado pessoal.
+          required: true
