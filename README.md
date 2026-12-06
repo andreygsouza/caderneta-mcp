@@ -1,0 +1,160 @@
+# meupluggy-mcp
+
+[![tests](https://github.com/andreygsouza/meupluggy-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/andreygsouza/meupluggy-mcp/actions/workflows/test.yml)
+
+**English:** a read-only [MCP](https://modelcontextprotocol.io) server (single Python file) that lets
+Claude Code, Claude Desktop or any MCP client read your own Brazilian bank accounts, credit-card
+bills and investments through [MeuPluggy](https://meu.pluggy.ai) (Open Finance Brasil). Personal use,
+no tool can move money. Setup steps below are in Portuguese; the code and tool descriptions are
+self-explanatory. Unofficial: not affiliated with or endorsed by Pluggy.
+
+**Português:** servidor MCP somente leitura, em um único arquivo (`pluggy_mcp.py`), que lê suas contas,
+cartões, faturas e investimentos pelo MeuPluggy (Open Finance Brasil). Projeto **não oficial**, sem
+ligação com a Pluggy. Não existe ferramenta que mova dinheiro nem que altere conexões.
+
+## 1. Conectar os bancos no MeuPluggy (uma vez)
+
+Segue o guia oficial de uso pessoal da Pluggy.
+
+1. Crie a conta em https://meu.pluggy.ai e conecte cada banco (BB, Nubank, XP). Cada banco é
+   autorizado separadamente.
+2. Entre no Dashboard da Pluggy com a mesma conta. Se você usa seleção de conectores, ative o
+   MeuPluggy em Customization → Connectors → Direct Connectors (grupo Personal).
+3. Applications → crie uma aplicação → Demo → **Connect Account** → escolha **MeuPluggy** (não o
+   banco) e entre com sua conta MeuPluggy. Cada banco conectado vira um *item*.
+4. Anote:
+   - o **itemId** de cada banco (Demo → Connected Items);
+   - o **Client ID** (linha da aplicação em Applications);
+   - o **Client Secret**, que aparece uma única vez ao ser gerado. Se perdeu, gere outro.
+
+Limites do MeuPluggy: uso pessoal, até 5 conexões, atualização automática a cada 24 h (não dá
+para forçar), consentimento de 1 ano. Para renovar, repita o passo 3; depois de reautorizar, o
+item pode ganhar outro id, então atualize o `PLUGGY_ITEMS`.
+
+## 2. Configurar as credenciais (fora do chat)
+
+```bash
+mkdir -p ~/.config/pluggy-mcp && chmod 700 ~/.config/pluggy-mcp
+cat > ~/.config/pluggy-mcp/.env <<'EOF'
+PLUGGY_CLIENT_ID=cole-aqui
+PLUGGY_CLIENT_SECRET=cole-aqui
+PLUGGY_ITEMS=bb=ITEM_ID_DO_BB,nubank=ITEM_ID_DO_NUBANK,xp=ITEM_ID_DA_XP
+EOF
+chmod 600 ~/.config/pluggy-mcp/.env
+```
+
+Os apelidos (`bb`, `nubank`, `xp`) são livres e é com eles que o Claude escolhe a conexão.
+Não cole o Client Secret em nenhum chat.
+
+## 3. Testar
+
+Instale o `uv` (https://docs.astral.sh/uv/) e rode:
+
+```bash
+uv run pluggy_mcp.py status
+```
+
+Deve listar cada conexão com `status: UPDATED` e os dias que faltam para o consentimento vencer.
+Sem o `uv`: `pip install "mcp>=1.2" httpx` e `python3 pluggy_mcp.py status`.
+
+## 4. Usar com o Claude
+
+**Claude Code** (na sua máquina):
+
+```bash
+claude mcp add pluggy --scope user -- uv run /caminho/completo/pluggy_mcp.py serve
+```
+
+**Claude Desktop** (`claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "pluggy": { "command": "uv", "args": ["run", "/caminho/completo/pluggy_mcp.py", "serve"] } } }
+```
+
+Este servidor roda na sua máquina (stdio). Ele funciona no Claude Code e no Claude Desktop, mas
+**não aparece no chat do claude.ai na web**. Para trazer os dados para uma conversa na web, gere
+CSVs e envie os arquivos:
+
+```bash
+uv run pluggy_mcp.py export --out ./pluggy_export --days 120
+```
+
+Isso grava `accounts.csv`, `transactions.csv`, `bills.csv`, `investments.csv` e `loans.csv`.
+
+## Ferramentas
+
+| Ferramenta | O que faz |
+|---|---|
+| `pluggy_status` | Estado de cada conexão, última atualização e dias até o consentimento vencer |
+| `pluggy_accounts` | Contas e cartões com saldo e limite (`item`, `type` = BANK ou CREDIT) |
+| `pluggy_transactions` | Transações de uma conta ou cartão (`account_id`, `date_from`, `date_to`, `limit`) Atenção ao sinal de `amount`: veja Estado do projeto |
+| `pluggy_bills` | Faturas de cartão, mais recentes primeiro (`item`, `account_id`, `limit`) |
+| `pluggy_investments` | Investimentos com saldo total (`item`, `type`) |
+| `pluggy_loans` | Empréstimos e financiamentos, quando o banco compartilha |
+
+## Segurança
+
+- Só `GET` na API da Pluggy, mais o `POST /auth` que troca suas credenciais por uma chave de 2 h.
+- O número da conta volta mascarado e o CPF não é retornado.
+- Mantenha as credenciais no arquivo `.env` com `chmod 600`. Evite `claude mcp add -e`, que grava
+  o segredo em texto puro em `~/.claude.json`.
+- Revogue o acesso quando quiser em https://meu.pluggy.ai. Apagar a conta MeuPluggy encerra a
+  autorização na hora.
+- A API antiga `GET /transactions` será removida depois de 31/12/2026; este servidor já usa
+  `GET /v2/transactions` (paginação por cursor).
+
+## Estado do projeto
+
+**Testes automatizados** (`python -m pytest`) rodam contra uma API simulada, com `mcp` 1.x e 2.x:
+paginação por cursor, consentimento vencido, erros de credencial e as seis ferramentas via stdio.
+Os formatos usados nos testes de `loans` e `investments` seguem os nomes de campo reais, com valores
+fictícios.
+
+**Validado contra a API real** (dezembro de 2026, três conexões MeuPluggy de um usuário, só leitura):
+
+- `POST /auth` devolve `apiKey`; o servidor renova a chave antes das 2 h.
+- `GET /items/{id}`: `status`, `executionStatus`, `lastUpdatedAt`, `consentExpiresAt` e `connector.name`.
+- `GET /accounts`: contas (`BANK`) e cartões (`CREDIT`). Em conta, `bankData` traz limite de cheque
+  especial e saldo investido automaticamente; em cartão, `creditData` traz bandeira, nível, vencimento
+  e pagamento mínimo.
+- `GET /v2/transactions`: `results` e a chave `next`, que veio `null` em todas as consultas.
+- `GET /bills`: envelope `page`/`totalPages`/`results`, com `dueDate`, `totalAmount`,
+  `minimumPaymentAmount`, `financeCharges` e `payments` (o servidor soma em `paidAmount`).
+- `GET /investments`: investimentos encerrados (`TOTAL_WITHDRAWAL`) vêm com saldo zero, então
+  `total_balance` não é inflado por eles.
+- `GET /loans`: os bancos testados devolveram empréstimos. O bloco `installments` é um objeto (não uma
+  lista) e o saldo devedor fica em `payments.contractOutstandingBalance`; os campos `slim_loan` foram
+  corrigidos para isso.
+
+**Sinal do `amount`:** em conta, saída é negativa e entrada positiva; em cartão é o contrário
+(compra positiva com `type` DEBIT, pagamento ou estorno negativo com `type` CREDIT). Não some os dois
+tipos sem tratar o sinal.
+
+**Ainda incerto:**
+
+- **Paginação por cursor (`next`):** nenhuma consulta real gerou uma segunda página (a maior resposta
+  teve centenas de linhas e `next` veio `null`), e a API recusa `pageSize`/`limit` nesse endpoint.
+  Os três formatos de `next` que o código aceita só foram exercitados no simulador.
+- **Limite do cartão:** um dos cartões testados veio com `creditLimit` e `availableCreditLimit`
+  `null` (o banco não compartilha), então o servidor não mostra limite para ele. `balanceCloseDate`
+  vem `null` nos três cartões, e `billClosingDate` falta em algumas faturas.
+- **Só três bancos** (BB, Nubank, XP) foram vistos. Outros bancos podem trazer campos diferentes ou
+  vazios; os produtos `loans` e `investments` variam de banco para banco.
+- **Renovação do consentimento e validade das credenciais** depois do trial do Dashboard da Pluggy não
+  foram observadas.
+- **Claude Desktop** e `mcp` 2.x não foram testados contra a API real.
+
+Issues e pull requests com exemplos (sem dados pessoais!) são bem-vindos. Nunca publique
+`PLUGGY_CLIENT_SECRET`, itemIds reais, extratos ou prints com dados bancários em issues. O
+`.gitignore` já ignora `.env` e a pasta de exportação.
+
+## Desenvolvimento
+
+```bash
+pip install "mcp>=1.2" httpx pytest
+python -m pytest -q
+```
+
+## Licença
+
+MIT. Veja `LICENSE`.
