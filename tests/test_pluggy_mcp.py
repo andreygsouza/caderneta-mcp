@@ -116,14 +116,16 @@ def test_export_writes_csvs(api, tmp_path):
         assert len(list(csv.DictReader(f))) == 2
 
 
-def test_stdio_server_exposes_read_only_tools(api):
+def test_stdio_server_exposes_read_only_tools(api, tmp_path):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
+
+    errlog = open(tmp_path / "server.err", "w", encoding="utf-8")
 
     async def run():
         params = StdioServerParameters(command=sys.executable, args=[pluggy_mcp.__file__, "serve"],
                                        env=dict(os.environ))
-        async with stdio_client(params) as (r, w):
+        async with stdio_client(params, errlog=errlog) as (r, w):
             async with ClientSession(r, w) as session:
                 await session.initialize()
                 names = {t.name for t in (await session.list_tools()).tools}
@@ -131,6 +133,9 @@ def test_stdio_server_exposes_read_only_tools(api):
                 return names, result.content[0].text
 
     names, text = asyncio.run(run())
+    errlog.close()
+    assert ITEM not in (tmp_path / "server.err").read_text(encoding="utf-8")  # logs não vazam ids
+    assert "item_id" not in text
     assert names == {"pluggy_status", "pluggy_accounts", "pluggy_transactions",
                      "pluggy_bills", "pluggy_investments", "pluggy_loans"}
     assert "UPDATED" in text

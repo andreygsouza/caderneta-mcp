@@ -65,10 +65,11 @@ Sem o `uv`: `pip install "mcp>=1.2" httpx` e `python3 pluggy_mcp.py status`.
 claude mcp add pluggy --scope user -- uv run /caminho/completo/pluggy_mcp.py serve
 ```
 
-**Claude Desktop** (`claude_desktop_config.json`):
+**Claude Desktop** (`claude_desktop_config.json`; use o caminho absoluto do `uv`, de `which uv`, porque
+apps gráficos não herdam o `PATH` do shell):
 
 ```json
-{ "mcpServers": { "pluggy": { "command": "uv", "args": ["run", "/caminho/completo/pluggy_mcp.py", "serve"] } } }
+{ "mcpServers": { "pluggy": { "command": "/caminho/completo/uv", "args": ["run", "/caminho/completo/pluggy_mcp.py", "serve"] } } }
 ```
 
 Este servidor roda na sua máquina (stdio). Ele funciona no Claude Code e no Claude Desktop, mas
@@ -121,7 +122,8 @@ fictícios.
   query string (`?accountId=…&dateFrom=…&dateTo=…&after=…`) e o servidor a segue sem duplicar linhas
   (658 transações lidas em uma conta, `truncated` correto com `limit` 500 e 600). A API recusa
   `pageSize` e `limit` nesse endpoint.
-- `pluggy_status` não devolve o itemId (só o apelido da conexão).
+- Nenhuma ferramenta devolve itemId (só o apelido da conexão), e o servidor não grava as URLs da API
+  no log de stderr, que o Claude Desktop guarda em arquivo.
 - `GET /bills`: envelope `page`/`totalPages`/`results`, com `dueDate`, `totalAmount`,
   `minimumPaymentAmount`, `financeCharges` e `payments` (o servidor soma em `paidAmount`).
 - `GET /investments`: investimentos encerrados (`TOTAL_WITHDRAWAL`) vêm com saldo zero, então
@@ -145,7 +147,9 @@ tipos sem tratar o sinal.
   vazios; os produtos `loans` e `investments` variam de banco para banco.
 - **Renovação do consentimento e validade das credenciais** depois do trial do Dashboard da Pluggy não
   foram observadas.
-- **Claude Desktop** e `mcp` 2.x não foram testados contra a API real.
+- **Claude Desktop:** o servidor sobe e responde via stdio com ambiente mínimo de app gráfico (testado
+  com o caminho absoluto do `uv`); a abertura dentro do app ainda não foi conferida na interface.
+  `mcp` 2.x não foi testado contra a API real.
 
 Issues e pull requests com exemplos (sem dados pessoais!) são bem-vindos. Nunca publique
 `PLUGGY_CLIENT_SECRET`, itemIds reais, extratos ou prints com dados bancários em issues. O

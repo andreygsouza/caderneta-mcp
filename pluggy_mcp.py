@@ -21,6 +21,7 @@ import argparse
 import csv
 import functools
 import json
+import logging
 import os
 import re
 import sys
@@ -186,7 +187,7 @@ def pick(src: dict, keys: list) -> dict:
 
 
 def slim_account(a: dict) -> dict:
-    out = pick(a, ["id", "type", "subtype", "name", "marketingName", "balance", "currencyCode", "itemId"])
+    out = pick(a, ["id", "type", "subtype", "name", "marketingName", "balance", "currencyCode"])
     out["number"] = mask(a.get("number"))
     bank = a.get("bankData") or {}
     if bank:
@@ -219,7 +220,7 @@ def slim_bill(b: dict) -> dict:
 def slim_investment(i: dict) -> dict:
     return pick(i, ["id", "name", "code", "type", "subtype", "balance", "amount", "currencyCode", "date",
                     "dueDate", "issueDate", "purchaseDate", "rate", "rateType", "ratePeriodicity", "annualRate",
-                    "lastTwelveMonthsRate", "quantity", "value", "amountOriginal", "status", "issuer", "itemId"])
+                    "lastTwelveMonthsRate", "quantity", "value", "amountOriginal", "status", "issuer"])
 
 
 def slim_loan(item: dict) -> dict:
@@ -382,6 +383,9 @@ def serve() -> None:
         from mcp.server.mcpserver import MCPServer as Server
 
     server = Server("pluggy")
+    # o mcp liga o log INFO do httpx, que escreveria as URLs (com itemId e accountId) em stderr/logs do cliente
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     for fn in TOOLS:
         server.tool()(fn)
     server.run()  # stdio
